@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lot rakiety</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      max-width: 1180px;
+      margin: 16px auto;
+      padding: 0 14px;
+      background: #f0f4f8;
+      color: #1e293b;
+    }
+    h1 { text-align: center; color: #0f172a; margin: 0 0 14px; font-size: 1.55rem; }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      background: #ffffff;
+      padding: 14px 18px;
+      border-radius: 12px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+      align-items: end;
+    }
+    label { display: flex; flex-direction: column; font-size: 0.85rem; font-weight: 600; color: #334155; }
+    input, select {
+      margin-top: 4px; padding: 7px 10px; font-size: 0.95rem;
+      border: 1px solid #cbd5e1; border-radius: 7px; background: #fff;
+    }
+    input:focus, select:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.15); }
+    .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      flex: 1; padding: 9px 12px; font-size: 0.92rem; font-weight: 700;
+      border: none; border-radius: 7px; cursor: pointer; transition: background 0.15s;
+      white-space: nowrap;
+    }
+    #startBtn { background: #2563eb; color: white; }
+    #startBtn:hover { background: #1d4ed8; }
+    #pauseBtn { background: #e2e8f0; color: #1e293b; }
+    #pauseBtn:hover { background: #cbd5e1; }
+    #loupeBtn { background: #0f766e; color: white; }
+    #loupeBtn.off { background: #64748b; }
+
+    .live-bar {
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      background: #eff6ff; border: 1px solid #bfdbfe; padding: 10px 16px;
+      border-radius: 10px; margin: 12px 0; font-size: 0.9rem; font-weight: 600; color: #1e3a8a;
+    }
+    .phase-badge {
+      padding: 2px 10px; border-radius: 999px; font-weight: 700; font-size: 0.85rem;
+    }
+    .phase-1 { background: #ffedd5; color: #c2410c; }
+    .phase-2 { background: #dbeafe; color: #1d4ed8; }
+    .phase-3 { background: #fee2e2; color: #b91c1c; }
+    .phase-0 { background: #e2e8f0; color: #334155; }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 310px 1fr;
+      gap: 16px;
+      align-items: stretch;
+    }
+    .sim-box {
+      background: #ffffff;
+      padding: 12px;
+      border-radius: 12px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .sim-title { font-weight: 700; font-size: 0.95rem; margin-bottom: 8px; color: #0f172a; }
+    #rocketCanvas {
+      width: 100%;
+      height: 500px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      display: block;
+    }
+    .charts-col {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .chart-box {
+      background: #ffffff;
+      padding: 12px;
+      border-radius: 12px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    .chart-canvas { width: 100%; flex: 1; min-height: 245px; display: block; }
+
+    .loupe-active { cursor: none !important; }
+    #loupeCanvas {
+      position: fixed;
+      pointer-events: none;
+      border-radius: 50%;
+      border: 3px solid #0f766e;
+      box-shadow: 0 8px 25px rgba(0,0,0,0.28);
+      display: none;
+      z-index: 9999;
+      background: #fff;
+    }
+
+    .summary {
+      display: flex; justify-content: space-around; flex-wrap: wrap; gap: 10px;
+      background: #ffffff; border: 1px solid #e2e8f0; padding: 10px 14px;
+      border-radius: 10px; margin-top: 14px; font-size: 0.88rem; font-weight: 600; color: #334155;
+    }
+    @media (max-width: 820px) {
+      .main-grid { grid-template-columns: 1fr; }
+      #rocketCanvas { height: 360px; }
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🚀 Symulacja lotu rakiety</h1>
+
+
+  <div class="controls">
+    <label>Numer z dziennika:
+      <input type="number" id="idNR" value="11" step="1" min="1" max="40">
+    </label>
+    
+    <label>Tempo animacji:
+      <select id="speed">
+        <option value="0.5">0.5× (zwolnione)</option>
+        <option value="1" selected>1.0× (rzeczywiste)</option>
+        <option value="2">2.0× (przyspieszone)</option>
+      </select>
+    </label>
+    <div class="btn-group">
+      <button id="startBtn" onclick="restartSimulation()">▶ Start / Reset</button>
+      <button id="pauseBtn" onclick="togglePause()">⏸ Pauza</button>
+      
+    </div>
+  </div>
+  <br>
+
+
+  <div class="main-grid">
+  
+  
+    <div class="sim-box">
+      <div class="sim-title">Podgląd lotu rakiety</div>
+      <canvas id="rocketCanvas"></canvas>
+    </div>
+	
+	
+	
+    <div class="charts-col">
+      <div class="chart-box">
+        <canvas id="heightChart" class="chart-canvas"></canvas>
+      </div>
+    </div>
+  </div>
+
+  
+  <canvas id="loupeCanvas" width="210" height="210"></canvas>
+  <br>
+   <center>&copy Wacław Libront * Bobowa 2026</center>
+<script>
+  let sim = {};
+  let currentTime = 0;
+  let isPaused = false;
+  let lastFrameTime = null;
+  let animId = null;
+
+  let loupeEnabled = true;
+  let activeHover = null;
+
+  // Przesuwające się chmurki z paralaksą i lekkim unoszeniem w pionie
+  const clouds = [
+    { xNorm: 0.14, yNorm: 0.22, speed: 9,  scale: 0.85, alpha: 0.88, layer: 1 },
+    { xNorm: 0.68, yNorm: 0.34, speed: 14, scale: 1.15, alpha: 0.94, layer: 2 },
+    { xNorm: 0.36, yNorm: 0.50, speed: 7,  scale: 0.72, alpha: 0.80, layer: 1 },
+    { xNorm: 0.82, yNorm: 0.65, speed: 12, scale: 1.00, alpha: 0.90, layer: 2 },
+    { xNorm: 0.22, yNorm: 0.77, speed: 16, scale: 1.25, alpha: 0.95, layer: 2 },
+    { xNorm: 0.58, yNorm: 0.14, speed: 6,  scale: 0.65, alpha: 0.75, layer: 1 }
+  ];
+
+  const rocketChartState = { pad: { top: 24, bottom: 36 }, hMax: 100 };
+  const chartStates = { heightChart: null };
+
+  const loupeCanvas = document.getElementById('loupeCanvas');
+  const loupeCtx = loupeCanvas.getContext('2d');
+
+  function toggleLoupe() {
+    loupeEnabled = !loupeEnabled;
+    const btn = document.getElementById('loupeBtn');
+    if (loupeEnabled) {
+      btn.textContent = '🔍 Lupa: WŁ.';
+      btn.classList.remove('off');
+    } else {
+      btn.textContent = '🔍 Lupa: WYŁ.';
+      btn.classList.add('off');
+      loupeCanvas.style.display = 'none';
+      activeHover = null;
+    }
+  }
+
+  function computePhysics() {
+    const NR = parseFloat(document.getElementById('idNR').value) || 1;
+
+	const a = 8 + NR * 0.8;      // dla NR=1 -> 8.8 m/s², dla NR=30 -> 32 m/s²
+	const t1 = (50 - NR) / 8;    // zostaje dokładnie tak, jak wymyśliłeś!
+
+    const g = 9.81; 
+
+    const v1 = a * t1;
+    const h1 = 0.5 * a * t1 * t1;
+    const dt2 = v1 / g;
+    const tMax = t1 + dt2;
+    const hMax = h1 + (v1 * v1) / (2 * g);
+    const dt3 = Math.sqrt((2 * hMax) / g);
+    const tEnd = tMax + dt3;
+    const vEnd = -g * dt3;
+
+    const fullPoints = [];
+    const steps = 400;
+    for (let i = 0; i <= steps; i++) {
+      const t = (i / steps) * tEnd;
+      fullPoints.push(getStateAt(t, a, t1, g, v1, h1));
+    }
+
+    sim = { a, t1, g, v1, h1, tMax, hMax, tEnd, vEnd, fullPoints };
+
+  }
+
+  function getStateAt(t, a, t1, g, v1, h1) {
+    if (t <= 0) return { t: 0, h: 0, v: 0, burning: true, phase: 1 };
+    if (t <= t1) {
+      return { t, h: 0.5 * a * t * t, v: a * t, burning: true, phase: 1 };
+    } else {
+      const tau = t - t1;
+      const v = v1 - g * tau;
+      const h = Math.max(0, h1 + v1 * tau - 0.5 * g * tau * tau);
+      const phase = v >= 0 ? 2 : 3;
+      return { t, h, v, burning: false, phase };
+    } 
+  }
+
+  function restartSimulation() {
+    computePhysics();
+    currentTime = 0;
+    isPaused = false;
+    document.getElementById('pauseBtn').textContent = '⏸ Pauza';
+    lastFrameTime = performance.now();
+    if (!animId) animId = requestAnimationFrame(loop);
+  }
+
+  function togglePause() {
+    isPaused = !isPaused;
+    document.getElementById('pauseBtn').textContent = isPaused ? '▶ Wznów' : '⏸ Pauza';
+    if (!isPaused) lastFrameTime = performance.now();
+  }
+
+  function loop(now) {
+    const dtReal = (now - lastFrameTime) / 1000;
+    lastFrameTime = now;
+
+    if (!isPaused && currentTime < sim.tEnd) {
+      const speedMult = parseFloat(document.getElementById('speed').value);
+      currentTime = Math.min(sim.tEnd, currentTime + dtReal * speedMult);
+    }
+
+    const state = getStateAt(currentTime, sim.a, sim.t1, sim.g, sim.v1, sim.h1);
+    updateLiveBar(state);
+    drawRocketScene(state);
+    drawLiveCharts(state);
+    updateLoupe();
+
+    animId = requestAnimationFrame(loop);
+  }
+
+  function updateLiveBar(state) {
+  }
+
+  function drawFluffyCloud(ctx, cx, cy, scale, alpha) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+
+    // Miękki cień pod chmurką
+    ctx.fillStyle = `rgba(148, 163, 184, ${alpha * 0.25})`;
+    ctx.beginPath();
+    ctx.arc(-18, 7, 14, 0, Math.PI * 2);
+    ctx.arc(0, 6, 18, 0, Math.PI * 2);
+    ctx.arc(20, 7, 14, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Główna puszysta chmurka z delikatnym gradientem
+    const grad = ctx.createLinearGradient(0, -24, 0, 14);
+    grad.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+    grad.addColorStop(1, `rgba(241, 245, 249, ${alpha * 0.92})`);
+    ctx.fillStyle = grad;
+
+    ctx.beginPath();
+    ctx.arc(-22, 2, 13, 0, Math.PI * 2);
+    ctx.arc(-9, -6, 17, 0, Math.PI * 2);
+    ctx.arc(8, -8, 19, 0, Math.PI * 2);
+    ctx.arc(24, 0, 14, 0, Math.PI * 2);
+    ctx.arc(4, 4, 15, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawRocketScene(state) {
+    const canvas = document.getElementById('rocketCanvas');
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+
+    const w = rect.width;
+    const h = rect.height;
+    const groundY = h - 36;
+    const topMargin = 24;
+    const usableH = groundY - topMargin;
+
+    rocketChartState.pad.top = topMargin;
+    rocketChartState.pad.bottom = 36;
+    rocketChartState.hMax = sim.hMax;
+
+    // Gradient nieba
+    const sky = ctx.createLinearGradient(0, 0, 0, groundY);
+    sky.addColorStop(0, '#0f172a');
+    sky.addColorStop(0.32, '#1e3a8a');
+    sky.addColorStop(0.72, '#60a5fa');
+    sky.addColorStop(1, '#dbeafe');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, groundY);
+
+    // Gwiazdki na samej górze nieba
+    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+    [[28,22],[75,45],[190,18],[245,52],[135,34],[265,24]].forEach(([sx, sy]) => {
+      if (sx < w) {
+        ctx.beginPath();
+        ctx.arc(sx, sy, 1.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+
+    // Płynnie przesuwające się chmurki (wraz z upływem czasu)
+    const animSec = performance.now() / 1000;
+    clouds.forEach((c, idx) => {
+      const margin = 55;
+      const span = w + margin * 2;
+      const cx = ((c.xNorm * w + animSec * c.speed) % span) - margin;
+      const bobY = Math.sin(animSec * 1.1 + idx * 1.7) * 2.5;
+      const cy = topMargin + c.yNorm * (usableH * 0.88) + bobY;
+      drawFluffyCloud(ctx, cx, cy, c.scale, c.alpha);
+    });
+
+    // Ziemia
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(0, groundY, w, h - groundY);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(w / 2 - 28, groundY - 4, 56, 6);
+
+    const hToY = (alt) => groundY - (alt / (sim.hMax * 1.08)) * usableH;
+
+    // Linia wyłączenia silników (h1)
+    const y1 = hToY(sim.h1);
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(10, y1);
+    ctx.lineTo(w - 10, y1);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(251, 146, 60, 0.9)';
+    ctx.font = 'bold 11px system-ui';
+    //ctx.fillText(`Koniec paliwa: ${sim.h1.toFixed(0)} m`, 12, y1 - 5);
+	//ctx.fillText(`Koniec paliwa`, 12, y1 - 5);
+
+    // Linia max wysokości (H_max)
+    const yMax = hToY(sim.hMax);
+    ctx.strokeStyle = '#16a34a';
+    ctx.beginPath();
+    ctx.moveTo(10, yMax);
+    ctx.lineTo(w - 10, yMax);
+    ctx.stroke();
+    ctx.fillStyle = '#16a34a';
+    //ctx.fillText(`H_max: ${sim.hMax.toFixed(0)} m`, 12, yMax - 5);
+    //ctx.fillText(`Wysokość maksymalna`, 12, yMax - 5);
+
+	
+	// Linia zerowa - upadku (H0)
+    const yGro = groundY-2;
+    ctx.strokeStyle = '#ff0000';
+    ctx.beginPath();
+    ctx.moveTo(10, yGro);
+    ctx.lineTo(w - 10, yGro);
+    ctx.stroke();
+    ctx.fillStyle = '#ff0000';
+    //ctx.fillText(`H_max: ${sim.hMax.toFixed(0)} m`, 12, yMax - 5);
+    //ctx.fillText(`Wysokość maksymalna`, 12, yMax - 5);
+    ctx.restore();
+
+    // Pozycja rakiety
+    const rocketY = hToY(state.h);
+    const rx = w / 2;
+
+    // Płomień silnika (tylko w fazie 1 i przed końcem lotu)
+    if (state.burning && currentTime < sim.tEnd) {
+      const flicker = 14 + Math.sin(performance.now() * 0.05) * 5;
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.moveTo(rx - 7, rocketY);
+      ctx.lineTo(rx + 7, rocketY);
+      ctx.lineTo(rx, rocketY + flicker);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.moveTo(rx - 4, rocketY);
+      ctx.lineTo(rx + 4, rocketY);
+      ctx.lineTo(rx, rocketY + flicker * 0.6);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Korpus rakiety
+    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(rx - 8, rocketY - 30, 16, 26, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Głowica rakiety
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.moveTo(rx - 8, rocketY - 30);
+    ctx.lineTo(rx + 8, rocketY - 30);
+    ctx.lineTo(rx, rocketY - 44);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Stateczniki
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.moveTo(rx - 8, rocketY - 12);
+    ctx.lineTo(rx - 15, rocketY - 2);
+    ctx.lineTo(rx - 8, rocketY - 4);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(rx + 8, rocketY - 12);
+    ctx.lineTo(rx + 15, rocketY - 2);
+    ctx.lineTo(rx + 8, rocketY - 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Okienko
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(rx, rocketY - 20, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawLiveCharts(state) {
+    drawSingleLiveChart('heightChart', {
+      title: 'Wysokość rakiety h(t) [m]',
+      yLabel: 'h [m]',
+      color: '#2563eb',
+      fill: 'rgba(37, 99, 235, 0.14)',
+      minY: 0,
+      maxY: sim.hMax * 1.1,
+      getVal: p => p.h,
+      currVal: state.h
+    });
+  }
+
+  function drawSingleLiveChart(canvasId, cfg) {
+    const canvas = document.getElementById(canvasId);
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+
+    const w = rect.width;
+    const h = rect.height;
+    const pad = { top: 30, right: 20, bottom: 38, left: 56 };
+    const plotW = w - pad.left - pad.right;
+    const plotH = h - pad.top - pad.bottom;
+	const maxT = sim.tEnd ;//* 1.08;
+	
+    chartStates[canvasId] = { pad, plotW, plotH, minY: cfg.minY, maxY: cfg.maxY, maxT };
+
+    ctx.clearRect(0, 0, w, h);
+
+    // Tytuł
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 14px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText(cfg.title, w / 2, 19);
+
+    const xToPx = t => pad.left + (t / maxT) * plotW;
+    const yToPx = val => pad.top + plotH - ((val - cfg.minY) / (cfg.maxY - cfg.minY)) * plotH;
+
+    // Siatka
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1;
+    ctx.font = '11px system-ui';
+    ctx.fillStyle = '#475569';
+
+const yStep = Math.max(1, Math.ceil((cfg.maxY - cfg.minY) / 5));
+const startY = Math.ceil(cfg.minY / yStep) * yStep;
+ctx.textAlign = 'right';
+ctx.textBaseline = 'middle';
+for (let val = startY; val <= cfg.maxY; val += yStep) {
+  const y = yToPx(val);
+  ctx.beginPath();
+  ctx.moveTo(pad.left, y);
+  ctx.lineTo(w - pad.right, y);
+  ctx.stroke();
+  ctx.fillText(val.toString(), pad.left - 7, y);
+}
+
+const xStep = Math.max(1, Math.ceil(maxT / 6));
+ctx.textAlign = 'center';
+ctx.textBaseline = 'top';
+for (let tVal = 0; tVal <= maxT; tVal += xStep) {
+  const x = xToPx(tVal);
+  ctx.beginPath();
+  ctx.moveTo(x, pad.top);
+  ctx.lineTo(x, pad.top + plotH);
+  ctx.stroke();
+  ctx.fillText(tVal.toString(), x, pad.top + plotH + 6);
+}
+
+    // Oś zerowa (v = 0)
+    if (cfg.minY < 0 && cfg.maxY > 0) {
+      const yZero = yToPx(0);
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(pad.left, yZero);
+      ctx.lineTo(w - pad.right, yZero);
+      ctx.stroke();
+    }
+
+    // Ramka wykresu
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(pad.left, pad.top, plotW+10, plotH);
+
+// Linie kluczowe: t1 (koniec paliwa), tMax (szczyt) oraz tEnd (koniec lotu)
+    [
+      { t: sim.t1, color: '#f97316', label: 't1' },
+      { t: sim.tMax, color: '#16a34a', label: 't2' },
+      { t: sim.tEnd, color: '#dc2626', label: 't3' }
+    ].forEach(ev => {
+      const ex = xToPx(ev.t);
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = ev.color;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(ex, pad.top);
+      ctx.lineTo(ex, pad.top + plotH);
+      ctx.stroke();
+      ctx.fillStyle = ev.color;
+      ctx.font = 'bold 11px system-ui';
+      ctx.fillText(ev.label, ex, pad.top - 12);
+      ctx.restore();
+    });
+
+    // Etykiety osi
+    ctx.fillStyle = '#1e293b';
+    ctx.font = 'bold 12px system-ui';
+    ctx.fillText('Czas t [s]', pad.left + plotW / 2, h - 14);
+
+    // Ślad docelowy (jasny przerywany)
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    sim.fullPoints.forEach((p, idx) => {
+      const px = xToPx(p.t);
+      const py = yToPx(cfg.getVal(p));
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+    ctx.restore();
+
+    // Rysowanie krzywej do aktualnego czasu
+    const drawnPoints = sim.fullPoints.filter(p => p.t <= currentTime);
+    drawnPoints.push({ t: currentTime, h: cfg.currVal, v: cfg.currVal });
+
+    if (drawnPoints.length > 1) {
+      ctx.strokeStyle = cfg.color;
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      drawnPoints.forEach((p, idx) => {
+        const px = xToPx(p.t);
+        const py = yToPx(cfg.getVal(p));
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+    }
+
+    // Kropka bieżącego stanu rakiety
+    const curX = xToPx(currentTime);
+    const curY = yToPx(cfg.currVal);
+    ctx.fillStyle = cfg.color;
+    ctx.beginPath();
+    ctx.arc(curX, curY, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // Obsługa lupy pomiarowej
+  function setupLoupeForCanvas(canvasId) {
+    const canvas = document.getElementById(canvasId);
+    canvas.addEventListener('mousemove', (e) => {
+      if (!loupeEnabled) return;
+      canvas.classList.add('loupe-active');
+      const rect = canvas.getBoundingClientRect();
+      activeHover = {
+        canvas,
+        canvasId,
+        relX: e.clientX - rect.left,
+        relY: e.clientY - rect.top,
+        clientX: e.clientX,
+        clientY: e.clientY
+      };
+      updateLoupe();
+    });
+
+    canvas.addEventListener('mouseleave', () => {
+      canvas.classList.remove('loupe-active');
+      if (activeHover && activeHover.canvasId === canvasId) {
+        activeHover = null;
+        loupeCanvas.style.display = 'none';
+      }
+    });
+  }
+
+  function updateLoupe() {
+    if (!loupeEnabled || !activeHover) {
+      loupeCanvas.style.display = 'none';
+      return;
+    }
+
+    const { canvas, canvasId, relX, relY, clientX, clientY } = activeHover;
+    const dpr = window.devicePixelRatio || 1;
+    const L = loupeCanvas.width;
+    const r = L / 2;
+    const zoom = 2.6;
+
+    loupeCanvas.style.display = 'block';
+    loupeCanvas.style.left = `${clientX - r}px`;
+    loupeCanvas.style.top = `${clientY - r}px`;
+
+    loupeCtx.clearRect(0, 0, L, L);
+    loupeCtx.save();
+    loupeCtx.beginPath();
+    loupeCtx.arc(r, r, r - 2, 0, Math.PI * 2);
+    loupeCtx.clip();
+
+    loupeCtx.fillStyle = '#ffffff';
+    loupeCtx.fillRect(0, 0, L, L);
+
+    const srcSize = (L / zoom) * dpr;
+    const srcX = relX * dpr - srcSize / 2;
+    const srcY = relY * dpr - srcSize / 2;
+    loupeCtx.drawImage(canvas, srcX, srcY, srcSize, srcSize, 0, 0, L, L);
+
+    // Celownik wewnątrz lupy
+    loupeCtx.strokeStyle = 'rgba(15, 118, 110, 0.7)';
+    loupeCtx.lineWidth = 1;
+    loupeCtx.beginPath();
+    loupeCtx.moveTo(r, 0); loupeCtx.lineTo(r, L);
+    loupeCtx.moveTo(0, r); loupeCtx.lineTo(L, r);
+    loupeCtx.stroke();
+
+    // Odczyt wartości pod kursorem
+    let readout = '';
+    if (canvasId === 'heightChart') {
+      const st = chartStates[canvasId];
+      if (st && relX >= st.pad.left && relX <= st.pad.left + st.plotW &&
+          relY >= st.pad.top && relY <= st.pad.top + st.plotH) {
+        const tVal = ((relX - st.pad.left) / st.plotW) * st.maxT;
+        const yNorm = 1 - (relY - st.pad.top) / st.plotH;
+        const yVal = st.minY + yNorm * (st.maxY - st.minY);
+        const unit = 'm';
+        const sym = 'h';
+        readout = `t=${tVal.toFixed(2)}s | ${sym}=${yVal.toFixed(1)}${unit}`;
+      }
+    } else if (canvasId === 'rocketCanvas') {
+      const rect = canvas.getBoundingClientRect();
+      const groundY = rect.height - rocketChartState.pad.bottom;
+      const usableH = groundY - rocketChartState.pad.top;
+      const alt = Math.max(0, ((groundY - relY) / usableH) * (rocketChartState.hMax * 1.08));
+      readout = `Wysokość: ${alt.toFixed(1)} m`;
+    }
+
+    if (readout) {
+      loupeCtx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      loupeCtx.fillRect(22, L - 36, L - 44, 22);
+      loupeCtx.fillStyle = '#ffffff';
+      loupeCtx.font = 'bold 11px system-ui';
+      loupeCtx.textAlign = 'center';
+      loupeCtx.textBaseline = 'middle';
+      loupeCtx.fillText(readout, r, L - 25);
+    }
+
+    loupeCtx.restore();
+  }
+
+  ['rocketCanvas', 'heightChart'].forEach(setupLoupeForCanvas);
+  window.addEventListener('resize', () => {
+    const state = getStateAt(currentTime, sim.a, sim.t1, sim.g, sim.v1, sim.h1);
+    drawRocketScene(state);
+    drawLiveCharts(state);
+  });
+
+  restartSimulation();
+</script>
+
+</body>
+</html>
